@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "VictusTune"
+rootProject.name = "LumaLite"
 include(":app")

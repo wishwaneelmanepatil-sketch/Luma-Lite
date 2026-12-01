@@ -85,7 +85,7 @@ fun MainScreen(
     val artists by viewModel.artists.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val favoriteSongs by viewModel.favoriteSongs.collectAsStateWithLifecycle()
-    val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
+    val lyricsState by viewModel.lyricsState.collectAsStateWithLifecycle()
     val sortOption by viewModel.sortOption.collectAsStateWithLifecycle()
     val sleepTimerSeconds by viewModel.sleepTimerRemainingSeconds.collectAsStateWithLifecycle()
 
@@ -284,7 +284,7 @@ fun MainScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "Victus Tune",
+                            text = "Luma Lite",
                             style = MaterialTheme.typography.headlineMedium.copy(
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = (-0.5).sp
@@ -856,8 +856,10 @@ fun MainScreen(
             NowPlayingSheet(
                 playbackState = playbackState,
                 progressStateFlow = viewModel.progressState,
-                lyrics = lyrics,
+                lyricsState = lyricsState,
                 accentColor = accentColor,
+                onRetryLyrics = { viewModel.retryLyrics() },
+                onNudgeLyricsOffset = { delta -> viewModel.nudgeLyricsOffset(delta) },
                 surfaceTint = surfaceTint,
                 sliderPreferences = sliderPreferences,
                 onCycleSliderStyle = { viewModel.cycleSliderStyle() },

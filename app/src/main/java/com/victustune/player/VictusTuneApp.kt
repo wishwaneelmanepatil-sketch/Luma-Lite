@@ -14,7 +14,7 @@ import com.victustune.player.data.remote.extractor.OkHttpDownloader
 import com.victustune.player.data.remote.extractor.StreamResolver
 import com.victustune.player.data.remote.innertube.InnerTubeClient
 import com.victustune.player.data.repository.AudioRepository
-import com.victustune.player.data.repository.LyricsRepository
+import com.victustune.player.data.lyrics.LyricsRepository
 import com.victustune.player.data.repository.PlaylistRepository
 import com.victustune.player.data.repository.StreamingRepository
 import com.victustune.player.playback.EqualizerController
@@ -116,7 +116,10 @@ class AppContainer(application: Application) {
     }
 
     val lyricsRepository: LyricsRepository by lazy {
-        LyricsRepository()
+        LyricsRepository(
+            lyricsDao = database.lyricsDao(),
+            innerTubeClient = innerTubeClient
+        )
     }
 
     val musicController: MusicController by lazy {

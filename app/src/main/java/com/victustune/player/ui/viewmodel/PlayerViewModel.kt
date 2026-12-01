@@ -10,7 +10,8 @@ import com.victustune.player.data.local.datastore.SortOption
 import com.victustune.player.data.model.*
 import com.victustune.player.data.remote.innertube.SearchFilter
 import com.victustune.player.data.repository.AudioRepository
-import com.victustune.player.data.repository.LyricsRepository
+import com.victustune.player.data.lyrics.LyricsRepository
+import com.victustune.player.data.lyrics.LyricsResult
 import com.victustune.player.data.repository.PlaylistRepository
 import com.victustune.player.data.repository.StreamingRepository
 import com.victustune.player.data.transfer.ExportFormat
@@ -182,21 +183,22 @@ class PlayerViewModel(
     private val _isSyncingPlaylists = MutableStateFlow(false)
     val isSyncingPlaylists: StateFlow<Boolean> = _isSyncingPlaylists.asStateFlow()
 
-    private val _lyrics = MutableStateFlow<List<LyricLine>>(emptyList())
-    val lyrics: StateFlow<List<LyricLine>> = _lyrics.asStateFlow()
+    private val _lyricsState = MutableStateFlow<LyricsResult>(LyricsResult.Idle)
+    val lyricsState: StateFlow<LyricsResult> = _lyricsState.asStateFlow()
 
     init {
-        // Load lyrics whenever current song changes
+        // Load lyrics whenever active song changes (skip favorite toggle updates via distinctUntilChangedBy { it?.id })
         viewModelScope.launch {
             playbackState
                 .map { it.currentSong }
-                .distinctUntilChanged()
-                .collect { song ->
+                .distinctUntilChangedBy { it?.id }
+                .collectLatest { song ->
                     if (song != null) {
-                        _lyrics.value = lyricsRepository.loadLyricsForSong(song)
                         playlistRepository.recordHistory(song.id)
+                        _lyricsState.value = LyricsResult.Loading
+                        _lyricsState.value = lyricsRepository.loadLyricsForSong(song)
                     } else {
-                        _lyrics.value = emptyList()
+                        _lyricsState.value = LyricsResult.Idle
                     }
                 }
         }
@@ -576,6 +578,24 @@ class PlayerViewModel(
     fun toggleLoop() = musicController.toggleLoop()
 
     fun clearLoop() = musicController.clearLoop()
+
+    fun retryLyrics() {
+        val song = playbackState.value.currentSong ?: return
+        viewModelScope.launch {
+            _lyricsState.value = LyricsResult.Loading
+            _lyricsState.value = lyricsRepository.loadLyricsForSong(song, forceRefresh = true)
+        }
+    }
+
+    fun nudgeLyricsOffset(deltaMs: Long) {
+        val song = playbackState.value.currentSong ?: return
+        val current = _lyricsState.value as? LyricsResult.Synced ?: return
+        val newOffset = (current.offsetMs + deltaMs).coerceIn(-15_000L, 15_000L)
+        _lyricsState.value = current.copy(offsetMs = newOffset)
+        viewModelScope.launch {
+            lyricsRepository.updateOffset(lyricsRepository.trackCacheKey(song), newOffset)
+        }
+    }
 
     companion object {
         fun factory(app: VictusTuneApp): ViewModelProvider.Factory = object : ViewModelProvider.Factory {

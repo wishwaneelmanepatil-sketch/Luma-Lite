@@ -137,9 +137,3 @@ data class PlaybackProgressState(
 }
 
 typealias PlaybackState = PlaybackUiState
-
-@Immutable
-data class LyricLine(
-    val timeMs: Long,
-    val text: String
-)

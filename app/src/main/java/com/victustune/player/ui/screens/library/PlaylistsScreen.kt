@@ -502,7 +502,7 @@ fun PlaylistsScreen(
                                         )
                                     }
                                     Text(
-                                        text = "Sign in to play your personal YouTube Music playlists and liked songs directly in Victus Tune.",
+                                        text = "Sign in to play your personal YouTube Music playlists and liked songs directly in Luma Lite.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextSecondary
                                     )

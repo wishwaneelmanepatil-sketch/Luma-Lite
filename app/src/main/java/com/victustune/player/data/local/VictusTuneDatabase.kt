@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.victustune.player.data.lyrics.LyricsDao
+import com.victustune.player.data.lyrics.LyricsEntity
 import com.victustune.player.data.local.dao.DownloadedTrackDao
 import com.victustune.player.data.local.dao.FavoriteDao
 import com.victustune.player.data.local.dao.HistoryDao
@@ -29,9 +33,10 @@ import com.victustune.player.data.local.entity.SyncedPlaylistEntity
         SearchHistoryEntity::class,
         SyncedPlaylistEntity::class,
         DownloadedTrackEntity::class,
-        SavedTrackEntity::class
+        SavedTrackEntity::class,
+        LyricsEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class VictusTuneDatabase : RoomDatabase() {
@@ -42,10 +47,31 @@ abstract class VictusTuneDatabase : RoomDatabase() {
     abstract fun syncedPlaylistDao(): SyncedPlaylistDao
     abstract fun downloadedTrackDao(): DownloadedTrackDao
     abstract fun savedTrackDao(): SavedTrackDao
+    abstract fun lyricsDao(): LyricsDao
 
     companion object {
         @Volatile
         private var INSTANCE: VictusTuneDatabase? = null
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `lyrics_cache` (
+                        `trackId` TEXT NOT NULL,
+                        `videoId` TEXT,
+                        `isSynced` INTEGER NOT NULL,
+                        `syncedLinesJson` TEXT,
+                        `plainLyrics` TEXT,
+                        `sourceAttribution` TEXT,
+                        `offsetMs` INTEGER NOT NULL,
+                        `fetchedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`trackId`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
 
         fun getInstance(context: Context): VictusTuneDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -53,7 +79,10 @@ abstract class VictusTuneDatabase : RoomDatabase() {
                     context.applicationContext,
                     VictusTuneDatabase::class.java,
                     "victustune_database"
-                ).fallbackToDestructiveMigration().build()
+                )
+                    .addMigrations(MIGRATION_6_7)
+                    .fallbackToDestructiveMigration()
+                    .build()
                 INSTANCE = instance
                 instance
             }

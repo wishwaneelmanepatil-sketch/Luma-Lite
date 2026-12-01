@@ -37,8 +37,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.victustune.player.data.download.DownloadStatus
+import com.victustune.player.data.lyrics.LyricsResult
 import com.victustune.player.data.model.LoopRegion
-import com.victustune.player.data.model.LyricLine
 import com.victustune.player.data.model.PlaybackProgressState
 import com.victustune.player.data.model.PlaybackUiState
 import com.victustune.player.data.model.RepeatMode
@@ -54,7 +54,7 @@ import kotlinx.coroutines.flow.StateFlow
 fun NowPlayingSheet(
     playbackState: PlaybackUiState,
     progressStateFlow: StateFlow<PlaybackProgressState>,
-    lyrics: List<LyricLine>,
+    lyricsState: LyricsResult,
     accentColor: Color,
     surfaceTint: Color = DesignTokens.ElevatedSurface,
     sliderPreferences: SliderPreferences = SliderPreferences(),
@@ -64,6 +64,8 @@ fun NowPlayingSheet(
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
+    onRetryLyrics: () -> Unit = {},
+    onNudgeLyricsOffset: (Long) -> Unit = {},
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -115,6 +117,7 @@ fun NowPlayingSheet(
                     verticalDragOffset += delta
                 },
                 orientation = Orientation.Vertical,
+                enabled = !showLyrics,
                 onDragStopped = { velocity ->
                     if (verticalDragOffset > 100f || velocity > 600f) {
                         onDismiss()
@@ -127,6 +130,7 @@ fun NowPlayingSheet(
                     horizontalDragOffset += delta
                 },
                 orientation = Orientation.Horizontal,
+                enabled = !showLyrics,
                 onDragStopped = { velocity ->
                     if (horizontalDragOffset < -80f || velocity < -500f) {
                         onSkipNext()
@@ -201,7 +205,7 @@ fun NowPlayingSheet(
                 }
             }
 
-            // Main Content Area: Album Artwork OR Synced Lyrics
+            // Main Content Area: Album Artwork (Full-screen Lyrics layers over root gradient below)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -209,52 +213,33 @@ fun NowPlayingSheet(
                     .padding(vertical = DesignTokens.SpaceMd),
                 contentAlignment = Alignment.Center
             ) {
-                AnimatedContent(
-                    targetState = showLyrics,
-                    transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(300)) },
-                    label = "artworkOrLyrics",
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) { isLyrics ->
-                    if (!isLyrics) {
-                        // Crisp matte rounded Album Artwork (20.dp corner radius + hairline border)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.90f)
-                                .aspectRatio(1f)
-                                .shadow(
-                                    elevation = 12.dp,
-                                    shape = DesignTokens.ArtworkShape,
-                                    spotColor = Color.Black.copy(alpha = 0.6f),
-                                    ambientColor = Color.Black.copy(alpha = 0.4f)
-                                )
-                                .clip(DesignTokens.ArtworkShape)
-                                .background(DesignTokens.InteractiveSurface)
-                                .border(
-                                    width = DesignTokens.HairlineStrokeWidth,
-                                    color = DesignTokens.HairlineBorder,
-                                    shape = DesignTokens.ArtworkShape
-                                )
-                        ) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(LocalContext.current)
-                                    .data(song.albumArtUri?.toString()?.let { ThumbnailUtils.upgrade(it) } ?: song.albumArtUri)
-                                    .crossfade(true)
-                                    .build(),
-                                contentDescription = "${song.title} artwork",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    } else {
-                        LyricsOverlay(
-                            lyrics = lyrics,
-                            progressStateFlow = progressStateFlow,
-                            accentColor = accentColor,
-                            onSeek = onSeek,
-                            onClose = { showLyrics = false }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.90f)
+                        .aspectRatio(1f)
+                        .shadow(
+                            elevation = 12.dp,
+                            shape = DesignTokens.ArtworkShape,
+                            spotColor = Color.Black.copy(alpha = 0.6f),
+                            ambientColor = Color.Black.copy(alpha = 0.4f)
                         )
-                    }
+                        .clip(DesignTokens.ArtworkShape)
+                        .background(DesignTokens.InteractiveSurface)
+                        .border(
+                            width = DesignTokens.HairlineStrokeWidth,
+                            color = DesignTokens.HairlineBorder,
+                            shape = DesignTokens.ArtworkShape
+                        )
+                ) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(LocalContext.current)
+                            .data(song.albumArtUri?.toString()?.let { ThumbnailUtils.upgrade(it) } ?: song.albumArtUri)
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = "${song.title} artwork",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
             }
 
@@ -493,6 +478,34 @@ fun NowPlayingSheet(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+        }
+
+        // Full-Screen Lyrics View layered cleanly over dynamic cover-art ambient gradient
+        AnimatedVisibility(
+            visible = showLyrics,
+            enter = fadeIn(tween(260)) + slideInVertically(initialOffsetY = { it / 10 }, animationSpec = tween(260)),
+            exit = fadeOut(tween(200)) + slideOutVertically(targetOffsetY = { it / 10 }, animationSpec = tween(200))
+        ) {
+            LyricsOverlay(
+                song = song,
+                isPlaying = playbackState.isPlaying,
+                lyricsState = lyricsState,
+                progressStateFlow = progressStateFlow,
+                accentColor = accentColor,
+                surfaceTint = surfaceTint,
+                onTogglePlayPause = onTogglePlayPause,
+                onSeek = onSeek,
+                onRetry = onRetryLyrics,
+                onNudgeOffset = onNudgeLyricsOffset,
+                onClose = { showLyrics = false },
+                modifier = Modifier
+                    .background(backgroundBrush)
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+            )
         }
     }
 }
